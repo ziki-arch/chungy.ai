@@ -155,14 +155,26 @@ button { cursor: pointer; }
 .rows { display: flex; flex-direction: column; gap: 4px; }
 .row { display: grid; grid-template-columns: minmax(150px, 1.1fr) 110px minmax(180px, 2.2fr) 74px; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 4px; border: 1px solid transparent; }
 .row:nth-child(odd) { background: rgba(255,255,255,.018); }
+/* Section headings as in the in-game examine window (Damage / Range Modifiers / Special Attack Cost) */
+.grp { color: #ff8a3d; font-weight: 600; font-size: 13px; letter-spacing: .04em; padding: 10px 10px 0; }
+.row.in-grp .lbl { padding-left: 14px; }
 .row.bad { border-color: rgba(255,107,94,.5); }
 .row .lbl { display: flex; flex-direction: column; }
 .row .lbl .ln { color: #fff; font-weight: 600; font-size: 14px; }
 .row .lbl .lh { color: var(--muted); font-size: 12px; }
 .row .lbl .tag { display: inline-block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line-2); border-radius: 3px; padding: 0 4px; margin-left: 6px; vertical-align: 2px; }
 .row input { text-align: right; font-variant-numeric: tabular-nums; padding: 7px 9px; }
-.boost { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--yellow); margin-top: 3px; cursor: pointer; user-select: none; }
-.boost input { width: auto; margin: 0; accent-color: var(--yellow); }
+/* Multiplied rows: gold = yellow ×1.5 stat, blue = Exceptional ×2, orange = Legendary ×3 */
+.row.hl-yellow, .row.hl-exc, .row.hl-leg { --hl: var(--yellow); border-color: color-mix(in srgb, var(--hl) 55%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--hl) 16%, transparent), color-mix(in srgb, var(--hl) 4%, transparent) 70%) !important;
+  box-shadow: inset 3px 0 0 var(--hl), 0 0 14px color-mix(in srgb, var(--hl) 12%, transparent); }
+.row.hl-exc { --hl: var(--exc); }
+.row.hl-leg { --hl: var(--leg); }
+.row.hl-yellow .ln, .row.hl-exc .ln, .row.hl-leg .ln { color: var(--hl); }
+.row.hl-yellow input, .row.hl-exc input, .row.hl-leg input { border-color: color-mix(in srgb, var(--hl) 60%, transparent); }
+.row.bad.hl-yellow, .row.bad.hl-exc, .row.bad.hl-leg { border-color: rgba(255,107,94,.6); }
+.mult { display: inline-block; font-size: 11px; font-weight: 700; color: #0a0f16; background: var(--hl, var(--yellow)); border-radius: 3px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+.ln.clickable { cursor: pointer; text-decoration: underline dotted color-mix(in srgb, var(--yellow) 50%, transparent); text-underline-offset: 3px; }
 .bar { position: relative; height: 34px; }
 .track { position: absolute; left: 0; right: 0; top: 9px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #5a1f1f, #6d5a1c 50%, #1f6a3a); opacity: .9; }
 .ticks { position: absolute; left: 0; right: 0; top: 7px; height: 12px; }
@@ -185,6 +197,13 @@ button { cursor: pointer; }
 .sources td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .sources tr.fit td:first-child { color: var(--good); }
 .sources .more { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+/* Rendered client models: item pictures sit in an inventory-slot style frame */
+.results li img.pic { width: 34px; height: 34px; opacity: 1; background: radial-gradient(circle at 50% 40%, rgba(84,228,254,.10), rgba(4,8,14,.9)); border: 1px solid var(--line-2); border-radius: 3px; }
+.picked.has-pic img.pic { width: 84px; height: 84px; flex: none; background: radial-gradient(circle at 50% 40%, rgba(84,228,254,.14), rgba(4,8,14,.95) 75%); border: 1px solid var(--cyan-2); border-radius: 4px; box-shadow: inset 0 0 12px rgba(84,228,254,.12); }
+.sources td.who { display: flex; align-items: center; gap: 8px; }
+.sources img.mob, .sources .mob.none { width: 40px; height: 40px; flex: none; border: 1px solid var(--line); border-radius: 3px; background: radial-gradient(circle at 50% 35%, rgba(84,228,254,.08), rgba(4,8,14,.9)); transition: transform .12s; position: relative; }
+.sources img.mob:hover { transform: scale(2.4); z-index: 5; border-color: var(--cyan-2); box-shadow: 0 6px 20px rgba(0,0,0,.6); }
 
 /* Explain */
 .explain { max-width: 1192px; margin: 22px auto 0; }

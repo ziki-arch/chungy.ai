@@ -88,19 +88,90 @@
     const dec = m ? m[1].length : 0;
     return Math.max(0.5 * Math.pow(10, -dec), 0.005) + 1e-9;
   }
+  /**
+   * The true values that the examine window would show as `v`.
+   * dm "t": the server stores the stat as a whole number with an (int) cast, cutting toward zero,
+   * e.g. a rolled 9.8 Health cost shows as 9. "r0"/"r1": rounded to 0/1 decimals.
+   * No dm: tolerance from the decimals typed.
+   */
+  function valInterval(s, raw, v) {
+    const e = 1e-6;
+    if (s.dm === "t") return v > 0 ? [v - e, v + 1 - e] : v < 0 ? [v - 1 + e, v + e] : [-1 + e, 1 - e];
+    if (s.dm === "r0") return [v - 0.5 - e, v + 0.5 + e];
+    if (s.dm === "r1") return [v - 0.05 - e, v + 0.05 + e];
+    const tol = tolFor(raw);
+    return [v - tol, v + tol];
+  }
+  /** Show a computed value the way the examine window would. */
+  function dispFmt(s, v) {
+    if (!isFinite(v)) return "?";
+    if (s.dm === "t") return String(Math.trunc(v));
+    if (s.dm === "r0") return String(Math.round(v));
+    if (s.dm === "r1") return (Math.round(v * 10) / 10).toFixed(1);
+    return fmt(v);
+  }
 
   function isBoosted(s, v) {
     if (!TIERS[state.tier].yellow || !canBoost(s)) return false;
     const o = state.boost[s.a];
     if (o === true || o === false) return o;
+    if (state.inferred) return s.a === state.inferred;
     return autoBoost(s, v);
+  }
+  const hasManualBoost = () => Object.values(state.boost).some((o) => o === true || o === false);
+
+  /**
+   * True if every entered stat lands exactly on one of its roll steps at level L.
+   * Checked against a real drop on 2026-12-27: a yellow Jawa Ion Rifle fit exactly at one level,
+   * with its one boosted stat, and at no level without the boost.
+   */
+  function exactFit(L, tierKey, entered, boostedSet) {
+    for (const { s, v, raw } of entered) {
+      const boosted = TIERS[tierKey].yellow && boostedSet.has(s.a);
+      const [w, b] = statRange(s, L, tierKey, boosted);
+      const [ilo, ihi] = valInterval(s, raw, v);
+      const R = steps(s);
+      if (R > 0) {
+        let hit = false;
+        for (let j = 0; j <= R && !hit; j++) { const val = w + (j / R) * (b - w); hit = val >= ilo && val <= ihi; }
+        if (!hit) return false;
+      } else if (!(ihi >= Math.min(w, b) && ilo <= Math.max(w, b))) return false;
+    }
+    return true;
+  }
+  function exactLevels(tierKey, entered, boostedSet) {
+    const fl = fixedLevel();
+    const levels = fl != null ? [fl] : Array.from({ length: LMAX - LMIN + 1 }, (_, i) => i + LMIN);
+    return levels.filter((L) => exactFit(L, tierKey, entered, boostedSet));
+  }
+  /**
+   * Yellow items: find the boosted stat. If no boost fits exactly but exactly one single-stat
+   * boost does, that stat is the yellow one. Sets state.inferred and state.exact (levels).
+   */
+  function inferExact(entered) {
+    state.inferred = null; state.exact = null;
+    const stepped = entered.filter((e) => steps(e.s) > 0);
+    if (stepped.length < 3) return;  // too few stats to tell anything apart
+    const tier = state.tier;
+    if (TIERS[tier].yellow && !hasManualBoost()) {
+      const none = exactLevels(tier, entered, new Set());
+      if (none.length) { state.exact = none; return; }
+      const hits = entered.filter((e) => canBoost(e.s))
+        .map((e) => ({ a: e.s.a, levels: exactLevels(tier, entered, new Set([e.s.a])) }))
+        .filter((h) => h.levels.length);
+      if (hits.length === 1) { state.inferred = hits[0].a; state.exact = hits[0].levels; }
+      return;
+    }
+    const set = new Set(entered.filter((e) => isBoosted(e.s, e.v)).map((e) => e.s.a));
+    const ex = exactLevels(tier, entered, set);
+    if (ex.length) state.exact = ex;
   }
   function autoBoost(s, v) {
     if (v == null) return false;
     const L = fixedLevel() ?? LMAX;
     const [w, b] = statRange(s, L, "normal", false);
-    const tol = tolFor(state.values[s.a]);
-    return b >= w ? v > b + tol : v < b - tol;
+    const [ilo, ihi] = valInterval(s, state.values[s.a], v);
+    return b >= w ? ilo > b : ihi < b;
   }
 
   /** Evaluate all entered stats at level L for a tier. */
@@ -111,12 +182,24 @@
       const [w, b] = statRange(s, L, tierKey, boosted);
       const R = steps(s);
       const span = b - w;
-      let p = span === 0 ? 1 : (v - w) / span;
-      const tol = tolFor(raw);
-      const inRange = Math.min(w, b) - tol <= v && v <= Math.max(w, b) + tol;
+      const [ilo, ihi] = valInterval(s, raw, v);
+      const rlo = Math.min(w, b), rhi = Math.max(w, b);
+      const inRange = ihi >= rlo && ilo <= rhi;
       if (!inRange) ok = false;
+      // Position from the middle of the values that display as v, kept inside the range.
+      const c = Math.max(rlo, Math.min(rhi, (Math.max(ilo, rlo) + Math.min(ihi, rhi)) / 2));
+      let p = span === 0 ? 1 : (inRange ? c - w : v - w) / span;
       let k = null;
-      if (R > 0) { k = Math.round(Math.max(0, Math.min(1, p)) * R); }
+      if (R > 0) {
+        k = Math.round(Math.max(0, Math.min(1, p)) * R);
+        // Prefer a roll step whose value actually displays as v.
+        let bestK = null, bestD = Infinity;
+        for (let j = 0; j <= R; j++) {
+          const val = w + (j / R) * span;
+          if (val >= ilo && val <= ihi) { const d = Math.abs(val - c); if (d < bestD) { bestD = d; bestK = j; } }
+        }
+        if (bestK != null) k = bestK;
+      }
       const pc = Math.max(0, Math.min(1, R > 0 ? k / R : p));
       return { s, v, w, b, R, k, p: pc, rawP: p, inRange, boosted };
     });
@@ -204,7 +287,7 @@
     ul.replaceChildren(...(shown.length ? shown.map((x, i) => el("li", {
       role: "option", id: "opt-" + i, "aria-selected": String(i === activeIdx),
       onmousedown: (e) => { e.preventDefault(); pick(x); },
-    }, el("img", { src: `img/${CAT_ICON[x.c]}.png`, alt: "" }),
+    }, el("img", { src: itemImg(x), alt: "", class: x.im ? "pic" : null, loading: "lazy" }),
       el("span", {}, x.n, x.n2 ? el("span", { class: "rsub", text: " · " + prettyKey(x.n2) }) : null),
       el("span", { class: "rmeta", text: x.srcN ? `${x.srcN} droppers` : "no public dropper" })))
       : [el("li", { class: "none", text: "No matching items." })]));
@@ -230,11 +313,15 @@
     renderRows();
     update();
   }
+  /** Rendered client model (tools/render_icons.py) when there is one, else the category icon. */
+  const itemImg = (x) => (x.im ? `img/items/${x.id}.png` : `img/${CAT_ICON[x.c]}.png`);
+
   function renderPicked() {
     const x = state.item, box = $("#picked");
     if (!x) { box.hidden = true; return; }
     box.hidden = false;
-    box.replaceChildren(el("img", { src: `img/${CAT_ICON[x.c]}.png`, alt: "" }),
+    box.classList.toggle("has-pic", !!x.im);
+    box.replaceChildren(el("img", { src: itemImg(x), alt: "", class: x.im ? "pic" : null }),
       el("div", {}, el("div", { class: "pname", text: x.n + (x.d ? " *" : "") }),
         el("div", { class: "pmeta", text: `${CAT_NAME[x.c]} · ${x.n2 ? prettyKey(x.n2) + " · " : ""}${x.s.length} rolled stat${x.s.length > 1 ? "s" : ""}` })));
     box.title = x.d ? "* Name made from the loot file name. The in-game name may differ." : "";
@@ -263,24 +350,33 @@
     $("#empty").hidden = !!x;
     $("#share").disabled = $("#clear").disabled = !x;
     if (!x) { rows.replaceChildren(); $("#verdict").hidden = true; $("#sources").hidden = true; return; }
-    rows.replaceChildren(...x.s.map((s) => {
+    let lastGroup = null;
+    rows.replaceChildren(...x.s.flatMap((s) => {
+      const head = s.g && s.g !== lastGroup ? [el("div", { class: "grp", text: s.g })] : [];
+      lastGroup = s.g || null;
       s.bad = s.p === 0 && steps(s) === 0;
       const id = "in-" + s.a;
       const input = el("input", { id, type: "text", inputmode: "decimal", placeholder: "—", value: state.values[s.a] ?? "",
         "aria-describedby": "bar-" + s.a, oninput: (e) => { state.values[s.a] = e.target.value; update(); } });
       const tagTxt = s.k === "U" ? "no level scaling" : s.k === "C" ? "count" : null;
-      const boost = el("label", { class: "boost", hidden: true, id: "boost-" + s.a },
-        el("input", { type: "checkbox", onchange: (e) => { state.boost[s.a] = e.target.checked; update(); } }),
-        el("span", { text: "Boosted ×1.5" }));
-      return el("div", { class: "row", id: "row-" + s.a },
+      // No checkbox: a boosted / multiplied row is highlighted instead (see update()).
+      // On yellow items, clicking the stat name marks or unmarks it as the ×1.5 stat by hand.
+      const name = el("span", { class: "ln", id: "ln-" + s.a, onclick: (e) => {
+        if (!TIERS[state.tier].yellow || !canBoost(s)) return;
+        e.preventDefault();
+        const v = enteredStats().find((x) => x.s.a === s.a)?.v;
+        state.boost[s.a] = !isBoosted(s, v);
+        update();
+      } }, s.l, tagTxt ? el("span", { class: "tag", text: tagTxt }) : null, el("span", { class: "mult", id: "mult-" + s.a, hidden: true }));
+      return [...head, el("div", { class: "row" + (s.g ? " in-grp" : ""), id: "row-" + s.a },
         el("label", { class: "lbl", for: id },
-          el("span", { class: "ln" }, s.l, tagTxt ? el("span", { class: "tag", text: tagTxt }) : null),
+          name,
           s.h ? el("span", { class: "lh", text: s.h }) : null),
-        el("div", {}, input, boost),
+        el("div", {}, input),
         el("div", { class: "bar", id: "bar-" + s.a },
           el("div", { class: "track" }), el("div", { class: "ticks" }), el("div", { class: "marker", hidden: true }),
           el("div", { class: "ends" }, el("span"), el("span"))),
-        el("div", { class: "pct", id: "pct-" + s.a }));
+        el("div", { class: "pct", id: "pct-" + s.a }))];
     }));
   }
 
@@ -302,10 +398,16 @@
     const entered = all.filter((e) => e.v != null && !e.s.bad);
     const fixed = fixedLevel();
     let refL, evalRef, feasible = null, lo = null, hi = null;
+    inferExact(entered);
+    const exactL = fixed == null && state.exact && state.exact.length === 1 ? state.exact[0] : null;
 
     if (fixed != null) {
       refL = fixed;
       evalRef = evaluate(refL, tier, entered);
+    } else if (exactL != null) {
+      refL = exactL;
+      evalRef = evaluate(refL, tier, entered);
+      feasible = [evalRef];
     } else if (entered.length) {
       feasible = [];
       for (let L = LMIN; L <= LMAX; L++) { const r = evaluate(L, tier, entered, false); if (r.ok) feasible.push(r); }
@@ -327,12 +429,21 @@
       const [w, b] = statRange(s, refL, tier, boosted);
       const R = steps(s);
       const bar = $("#bar-" + s.a);
-      bar.querySelector(".ends").replaceChildren(el("span", { html: `worst <b>${fmt(w)}</b>` }), el("span", { html: `best <b>${fmt(b)}</b>` }));
+      bar.querySelector(".ends").replaceChildren(el("span", { html: `worst <b>${dispFmt(s, w)}</b>` }), el("span", { html: `best <b>${dispFmt(s, b)}</b>` }));
       const ticks = bar.querySelector(".ticks");
       ticks.replaceChildren(...(R > 0 && R <= 24 ? Array.from({ length: R + 1 }, (_, k) => el("i", { style: `left:${(k / R) * 100}%` })) : []));
-      const bx = $("#boost-" + s.a);
-      bx.hidden = !(TIERS[tier].yellow && canBoost(s));
-      bx.querySelector("input").checked = boosted;
+      // Highlight multiplied rows: gold = yellow ×1.5 stat, blue = Exceptional, orange = Legendary.
+      const tt = TIERS[tier];
+      const multTxt = tt.yellow ? (boosted ? "×1.5" : null)
+        : tt.exc > 1 && s.k !== "U" ? (s.k === "C" ? "×1.5" : "×" + tt.exc) : null;
+      row.classList.toggle("hl-yellow", !!(tt.yellow && boosted));
+      row.classList.toggle("hl-exc", !!multTxt && tier === "exceptional");
+      row.classList.toggle("hl-leg", !!multTxt && tier === "legendary");
+      const mb = $("#mult-" + s.a);
+      mb.hidden = !multTxt; mb.textContent = multTxt || "";
+      const ln = $("#ln-" + s.a);
+      ln.classList.toggle("clickable", !!(tt.yellow && canBoost(s)));
+      ln.title = tt.yellow && canBoost(s) ? (boosted ? "Click if this stat is NOT the boosted one" : "Click to mark this as the boosted (×1.5) stat") : "";
       const old = row.querySelector(".msg"); if (old) old.remove();
       const r = byAttr[s.a];
       const mk = bar.querySelector(".marker"), pc = $("#pct-" + s.a);
@@ -351,12 +462,12 @@
       if (!r.inRange) {
         const above = (r.b >= r.w) ? r.v > Math.max(r.w, r.b) : r.v < Math.min(r.w, r.b);
         row.append(el("div", { class: "msg", text: above
-          ? `Better than this tier can roll at level ${refL}.${TIERS[tier].yellow && !boosted ? " Tick “Boosted” if this is the yellow stat." : " Check the tier or the creature level."}`
+          ? `Better than this tier can roll at level ${refL}.${TIERS[tier].yellow && !boosted ? " Click the stat name if this is the boosted one." : " Check the tier or the creature level."}`
           : `Worse than this tier can roll at level ${refL}. Check the tier, the creature level or the number.` }));
       }
     }
 
-    renderVerdict({ entered, evalRef, refL, fixed, feasible, lo, hi });
+    renderVerdict({ entered, evalRef, refL, fixed, feasible, lo, hi, exactL });
     renderSources(feasible, fixed);
     writeHash();
   }
@@ -377,7 +488,7 @@
     return fit;
   }
 
-  function renderVerdict({ entered, evalRef, refL, fixed, feasible, lo, hi }) {
+  function renderVerdict({ entered, evalRef, refL, fixed, feasible, lo, hi, exactL }) {
     const box = $("#verdict");
     const t = TIERS[state.tier];
     const odds = tierOdds(refL);
@@ -398,15 +509,22 @@
       box.replaceChildren(el("div", { class: "score", html: "?<small>no fit</small>" }),
         el("div", { class: "grade", text: `These numbers don't fit a ${t.label} roll${fixed != null ? " at level " + refL : " at any level"}` }),
         el("div", { class: "vline", html: fits.length ? `They do fit: <b>${fits.join(", ")}</b>. Try switching the name color above.` :
-          (t.yellow ? "If one stat looks boosted, tick its “Boosted” box. " : "") + "Check for typos and make sure the right item is picked. Items from private Infinity loot tables can roll differently." }),
+          (t.yellow ? "If one stat looks boosted, click its name to mark it. " : "") + "Check for typos and make sure the right item is picked. Items from private Infinity loot tables can roll differently." }),
         el("div", { class: "vline", text: "Marked rows are outside the possible range." }));
       return;
     }
     const p = evalRef.pct;
     const [g, gc] = grade(p);
     const lines = [];
+    if (state.inferred) {
+      const bs = state.item.s.find((s) => s.a === state.inferred);
+      const name = bs ? (bs.g ? `${bs.g}: ${bs.l}` : bs.l) : state.inferred;
+      lines.push(`The yellow ×1.5 boost is on <b>${esc(name)}</b>. It's the only stat that makes every number land exactly on a possible roll.`);
+    }
     if (fixed != null) {
       lines.push(`Better than <b>${pctTxt(p)}</b> of ${t.label.toLowerCase()} ${esc(state.item.n)} drops from a level-${refL} creature.`);
+    } else if (exactL != null) {
+      lines.push(`Every stat lands exactly on a possible roll only at creature level <b>${exactL}</b>, so that's almost certainly the level of whatever dropped it. Better than <b>${pctTxt(p)}</b> of drops at that level.`);
     } else if (lo && hi && lo.L !== hi.L) {
       lines.push(`Fits creature levels <b>${lo.L}–${hi.L}${hi.L === LMAX ? "+" : ""}</b>. From a level-${hi.L} creature it beats <b>${pctTxt(hi.pct)}</b> of drops. If it came from a level-${lo.L} creature, it beats <b>${pctTxt(lo.pct)}</b>.`);
     } else {
@@ -434,7 +552,9 @@
       const L = clampL(s[1]);
       const fit = fitSet && L >= fitSet[0] && L <= fitSet[1];
       return el("tr", { class: fit ? "fit" : null },
-        el("td", {}, el("a", { href: "#", onclick: (e) => { e.preventDefault(); state.level = "src:" + i; renderLevelSelect(); update(); }, text: s[0] })),
+        el("td", { class: "who" },
+          s[4] ? el("img", { class: "mob", src: `img/mobs/${s[4]}.png`, alt: "", loading: "lazy" }) : el("span", { class: "mob none" }),
+          el("a", { href: "#", onclick: (e) => { e.preventDefault(); state.level = "src:" + i; renderLevelSelect(); update(); }, text: s[0] })),
         el("td", { class: "n", text: s[1] }),
         el("td", { class: "n", text: s[2] >= 0.01 ? s[2].toFixed(2) + "%" : "<0.01%" }),
         el("td", { text: s[3] ? s[3].replace(/,/g, ", ") : "—" }));
@@ -485,7 +605,7 @@
     document.querySelectorAll("#tiers .tier").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.tier === state.tier)));
     const hint = {
       normal: "",
-      yellow: "A yellow name means one or more stats rolled ×1.5, or the item got random skill mods. The checker spots a boosted stat when it's above the normal max. You can also tick it yourself.",
+      yellow: "A yellow name means one or more stats rolled ×1.5, or the item got random skill mods. The checker finds the boosted stat for you and highlights it in gold. If it picks wrong, click a stat's name to mark or unmark it.",
       exceptional: "The name ends in “(Exceptional)”.",
       legendary: "The name ends in “(Legendary)”.",
     }[state.tier];
