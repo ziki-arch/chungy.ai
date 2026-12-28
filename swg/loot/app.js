@@ -91,12 +91,14 @@
   /**
    * The true values that the examine window would show as `v`.
    * dm "t": the server stores the stat as a whole number with an (int) cast, cutting toward zero,
-   * e.g. a rolled 9.8 Health cost shows as 9. "r0"/"r1": rounded to 0/1 decimals.
+   * e.g. a rolled 9.8 Health cost shows as 9. "t1": cut to 1 decimal (Math::getPrecision), e.g.
+   * a 0.68 attack speed shows as 0.6. "r0"/"r1": rounded to 0/1 decimals.
    * No dm: tolerance from the decimals typed.
    */
   function valInterval(s, raw, v) {
     const e = 1e-6;
     if (s.dm === "t") return v > 0 ? [v - e, v + 1 - e] : v < 0 ? [v - 1 + e, v + e] : [-1 + e, 1 - e];
+    if (s.dm === "t1") return v >= 0 ? [v - e, v + 0.1 - e] : [v - 0.1 + e, v + e];
     if (s.dm === "r0") return [v - 0.5 - e, v + 0.5 + e];
     if (s.dm === "r1") return [v - 0.05 - e, v + 0.05 + e];
     const tol = tolFor(raw);
@@ -106,6 +108,7 @@
   function dispFmt(s, v) {
     if (!isFinite(v)) return "?";
     if (s.dm === "t") return String(Math.trunc(v));
+    if (s.dm === "t1") return (Math.trunc(v * 10 + 1e-6) / 10).toFixed(1);
     if (s.dm === "r0") return String(Math.round(v));
     if (s.dm === "r1") return (Math.round(v * 10) / 10).toFixed(1);
     return fmt(v);
