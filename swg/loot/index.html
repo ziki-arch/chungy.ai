@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infinity Loot Roll Checker</title>
+<meta name="description" content="Enter a looted item's stats and see where the roll lands between the worst and best possible, for Normal, Yellow, Exceptional and Legendary drops on SWG Infinity.">
+<link rel="icon" href="img/icon_star.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-art" aria-hidden="true"></div>
+  <div class="masthead-inner">
+    <img class="logo" src="img/logo.png" alt="Star Wars Galaxies" width="120" height="120">
+    <div>
+      <p class="kicker"><a class="backlink" href="../">&larr; All SWG tools</a> <span aria-hidden="true">&middot;</span> SWG Infinity fan tool</p>
+      <h1>Loot Roll Checker</h1>
+      <p class="sub">Type in your drop's stats to see where they land between the worst and best possible roll.</p>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel setup" aria-labelledby="setup-h">
+    <h2 id="setup-h"><span class="step">1</span> Pick the item</h2>
+    <div class="cats" role="group" aria-label="Filter by type" id="cats"></div>
+    <div class="picker">
+      <label for="search" class="visually-hidden">Search items</label>
+      <input id="search" type="search" placeholder="Search 300+ loot items&hellip; e.g. DL44, Krayt Tissue, Composite Chest" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+      <ul id="results" class="results" role="listbox" hidden></ul>
+    </div>
+    <div id="picked" class="picked" hidden></div>
+
+    <h2><span class="step">2</span> What color was the name?</h2>
+    <div class="tiers" role="radiogroup" aria-label="Loot tier" id="tiers">
+      <button type="button" role="radio" data-tier="normal" class="tier t-normal" aria-checked="true">
+        <span class="tname">Normal</span><span class="tdesc">white name</span></button>
+      <button type="button" role="radio" data-tier="yellow" class="tier t-yellow" aria-checked="false">
+        <span class="tname">Yellow</span><span class="tdesc">one stat &times;1.5</span></button>
+      <button type="button" role="radio" data-tier="exceptional" class="tier t-exc" aria-checked="false">
+        <img src="img/icon_star.png" alt="" class="tstar"><span class="tname">Exceptional</span><span class="tdesc">all stats &times;2</span></button>
+      <button type="button" role="radio" data-tier="legendary" class="tier t-leg" aria-checked="false">
+        <img src="img/icon_star.png" alt="" class="tstar"><img src="img/icon_star.png" alt="" class="tstar"><span class="tname">Legendary</span><span class="tdesc">all stats &times;3</span></button>
+    </div>
+    <p class="hint" id="tier-hint"></p>
+
+    <h2><span class="step">3</span> What dropped it?</h2>
+    <label for="level-mode" class="visually-hidden">Creature level</label>
+    <select id="level-mode"></select>
+    <div id="custom-level-row" class="custom-level" hidden>
+      <label for="custom-level">Creature level</label>
+      <input id="custom-level" type="number" min="1" max="500" step="1" value="300">
+    </div>
+    <p class="hint">Stats grow with the creature's level, up to level 300. Not sure? Leave it on <b>Not sure</b> and the checker works out which levels fit your numbers.</p>
+  </section>
+
+  <section class="panel stats" aria-labelledby="stats-h">
+    <div class="stats-head">
+      <h2 id="stats-h"><span class="step">4</span> Enter the stats</h2>
+      <div class="actions">
+        <button type="button" id="share" class="ghost" disabled>Copy link</button>
+        <button type="button" id="clear" class="ghost" disabled>Clear</button>
+      </div>
+    </div>
+    <p class="hint stats-hint">Copy the numbers from the item's examine window. Power-ups and slicing change those numbers, so use a clean, freshly looted item.</p>
+    <div id="empty" class="empty">
+      <img src="img/krayt.png" alt="" width="200" height="200">
+      <p>Pick an item on the left to start.<br><span>Leave a stat blank to skip it.</span></p>
+    </div>
+    <div id="verdict" class="verdict" hidden aria-live="polite"></div>
+    <div id="rows" class="rows"></div>
+    <div id="sources" class="sources" hidden></div>
+  </section>
+</main>
+
+<section class="panel explain" aria-labelledby="how-h">
+  <h2 id="how-h">How loot rolls work on Infinity</h2>
+  <div class="explain-grid">
+    <div>
+      <h3>The roll</h3>
+      <p>Each stat rolls on its own, anywhere between a <b>worst</b> and a <b>best</b> value with equal odds. A 50% roll is dead average, 100% is the best that item can roll.</p>
+      <p>Some stats can only land on a few fixed steps. For example, a stat whose base range is 3.4&ndash;5.3 rolls either the worst or the best value, nothing in between. The checker snaps to those steps.</p>
+    </div>
+    <div>
+      <h3>Creature level</h3>
+      <p>The worst end grows by level&nbsp;&divide;&nbsp;2000 and the best end by level&nbsp;&divide;&nbsp;500. A level-300 drop can therefore be up to 60% better at the top than the item's base numbers, and nothing gets better past level 300. Range mods (zero/max range), ideal range and force cost don't scale with level.</p>
+    </div>
+    <div>
+      <h3>Name color</h3>
+      <p><b class="c-yellow">Yellow</b>: each stat has about a 1-in-500 chance to roll &times;1.5. A name can also turn yellow from random skill mods with no stat boost at all. <b class="c-exc">Exceptional</b> multiplies every scaling stat by 2 and <b class="c-leg">Legendary</b> by 3. Lower-is-better stats like speed, costs and encumbrance get divided instead. Use counts get &times;1.5.</p>
+    </div>
+    <div>
+      <h3>Overall score</h3>
+      <p>The headline number compares your whole item, all the stats you entered, against every possible item of the same tier and level. "Better than 90%" means 9 out of 10 drops would be worse.</p>
+    </div>
+  </div>
+  <p class="fine">The formulas come from the public SWG Infinity server code (<code>LootManagerImplementation.cpp</code>, <code>loot_manager.lua</code>, June&nbsp;2026 snapshot). Private Infinity loot and live config changes aren't covered, and server-side bonus multipliers aren't either. Force crystals and Krayt pearls roll their stats differently, so they're left out.</p>
+</section>
+
+<footer class="foot">
+  <p>Unofficial fan-made tool for SWG Infinity players. Not affiliated with or endorsed by SWG Infinity, SWGEmu, Lucasfilm, Disney, Daybreak or Sony Online Entertainment. Star Wars Galaxies art &copy; its respective owners.</p>
+  <p id="built"></p>
+</footer>
+
+<script src="data/items.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
