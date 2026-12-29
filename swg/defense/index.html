@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defense Stacking Cheat Sheet · SWG Infinity</title>
+<meta name="description" content="How defense, dodge, saber block and state defense (knockdown, dizzy, stun, blind) stack on SWG Infinity, every cap, and calculators for hit chance and state immunity. Taken from the server code.">
+<link rel="icon" href="../img/icon_armor.png">
+<style>
+:root {
+  --bg: #070b12; --panel: #0d1520; --panel-2: #111c2a; --line: #1f3347; --line-2: #2a4660;
+  --text: #d8e6f0; --muted: #8aa1b4; --cyan: #54e4fe; --cyan-2: #2daac6; --gold: #c9b27a;
+  --good: #5ee08a; --warn: #ffd84a; --bad: #ff6b6b;
+  --radius: 6px; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0; color: var(--text); min-height: 100vh;
+  font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background:
+    radial-gradient(1200px 500px at 80% -10%, rgba(45,170,198,.10), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(84,228,254,.025) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(84,228,254,.025) 0 1px, transparent 1px 24px),
+    var(--bg);
+}
+a { color: var(--cyan); }
+code, .mono { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: .92em; }
+code { background: #08111b; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.top { max-width: 1100px; margin: 0 auto; padding: 14px 24px 0; font-size: 13px; }
+.top a { text-decoration: none; color: var(--muted); }
+.top a:hover { color: var(--cyan); }
+header.hero { max-width: 1100px; margin: 0 auto; padding: 14px 24px 8px; }
+.kicker { margin: 0; color: var(--cyan); text-transform: uppercase; letter-spacing: .22em; font-size: 12px; }
+h1 { margin: 2px 0 6px; font-size: clamp(26px, 4.2vw, 40px); letter-spacing: .05em; text-transform: uppercase; font-weight: 700;
+     background: linear-gradient(180deg, #fff, var(--gold) 120%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { margin: 0; color: var(--muted); max-width: 760px; }
+nav.toc { max-width: 1100px; margin: 14px auto 0; padding: 0 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+nav.toc a { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; text-decoration: none; color: var(--cyan);
+  border: 1px solid var(--line-2); border-radius: 3px; padding: 3px 9px; background: #08111b; }
+nav.toc a:hover { border-color: var(--cyan-2); }
+main { max-width: 1100px; margin: 18px auto 0; padding: 0 24px; display: grid; gap: 18px; }
+section.card {
+  position: relative; background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 22px;
+  box-shadow: inset 0 1px 0 rgba(84,228,254,.08), 0 10px 30px rgba(0,0,0,.35);
+}
+section.card::before {
+  content: ""; position: absolute; top: -1px; left: -1px; width: 26px; height: 26px;
+  border-top: 2px solid var(--cyan-2); border-left: 2px solid var(--cyan-2); border-top-left-radius: var(--radius);
+}
+h2 { margin: 0 0 10px; font-size: 19px; color: #fff; letter-spacing: .03em; }
+h2 .n { color: var(--cyan); font-weight: 600; margin-right: 6px; }
+h3 { margin: 16px 0 6px; font-size: 15px; color: var(--gold); letter-spacing: .03em; }
+p { margin: 6px 0; }
+ul { margin: 6px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+.muted { color: var(--muted); }
+.src { color: #5f7486; font-size: 12px; }
+.tldr { border-left: 3px solid var(--gold); background: rgba(201,178,122,.06); padding: 10px 14px; border-radius: 0 4px 4px 0; }
+.tldr ul { margin: 0; }
+pre.flow { background: #060c14; border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; overflow-x: auto;
+  font: 13px/1.6 Consolas, "Cascadia Mono", Menlo, monospace; color: #cfe3ef; margin: 8px 0; }
+pre.flow .cap { color: var(--warn); font-weight: 700; }
+pre.flow .c { color: #6f8aa0; }
+pre.flow .post { color: var(--good); }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
+th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: #0a1520; color: var(--cyan); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr:nth-child(even) td { background: rgba(255,255,255,.015); }
+.tw { overflow-x: auto; }
+.cap-badge { display: inline-block; font-weight: 700; color: var(--warn); }
+.none { color: var(--good); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 820px) { .two { grid-template-columns: 1fr; } }
+
+/* calculators */
+.calc { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(240px, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 760px) { .calc { grid-template-columns: 1fr; } }
+.fields { display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; align-items: center; }
+.fields label { font-size: 13.5px; color: var(--text); }
+.fields label small { display: block; color: #6f8aa0; font-size: 11.5px; }
+.fields input[type=number], .fields select {
+  width: 110px; background: #060c14; color: var(--text); border: 1px solid var(--line-2); border-radius: 4px;
+  padding: 5px 7px; font: inherit; font-size: 14px; text-align: right;
+}
+.fields select { text-align: left; width: 150px; }
+.fields input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--cyan-2); justify-self: end; }
+.fields .grp { grid-column: 1 / -1; margin-top: 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--cyan); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.out { background: #060c14; border: 1px solid var(--line-2); border-radius: 6px; padding: 14px 16px; position: sticky; top: 12px; }
+.big { font-size: 38px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.big small { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.out .lbl { font-size: 11.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin-top: 10px; }
+.out .lbl:first-child { margin-top: 0; }
+.steps { font: 12.5px/1.65 Consolas, "Cascadia Mono", Menlo, monospace; color: #b9cfdd; margin-top: 10px; white-space: pre-wrap; border-top: 1px solid var(--line); padding-top: 8px; }
+.g { color: var(--good); } .w { color: var(--warn); } .b { color: var(--bad); }
+
+.foot { max-width: 1100px; margin: 30px auto 30px; padding: 0 24px; color: #5f7486; font-size: 12px; }
+.foot p { margin: 4px 0; }
+@media (max-width: 640px) { main, header.hero, nav.toc, .top { padding-left: 14px; padding-right: 14px; } section.card { padding: 16px; } }
+</style>
+</head>
+<body>
+<div class="top"><a href="../">&larr; All SWG tools</a></div>
+
+<header class="hero">
+  <p class="kicker">SWG Infinity &middot; combat cheat sheet</p>
+  <h1>Defense Stacking &amp; Caps</h1>
+  <p class="sub">How every defensive layer works on Infinity: primary defense, dodge/block/counter, saber block, and state defense (knockdown, dizzy, stun, blind). It covers where each cap sits, what still counts past the cap, and how much you need to be immune. Taken from the public server code, not forum lore.</p>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#tldr">Quick version</a>
+  <a href="#primary">Primary defense</a>
+  <a href="#curve">Hit curve</a>
+  <a href="#posture">Posture</a>
+  <a href="#secondary">Dodge / block / counter</a>
+  <a href="#saber">Saber block</a>
+  <a href="#states">State defense</a>
+  <a href="#sources">Caps by source</a>
+  <a href="#calc-hit">Hit calculator</a>
+  <a href="#calc-state">Immunity calculator</a>
+  <a href="#traps">Gotchas</a>
+</nav>
+
+<main>
+
+<section class="card" id="tldr">
+  <h2>The quick version</h2>
+  <div class="tldr"><ul>
+    <li><b>Melee/ranged defense caps at 125</b> (level + skills + gear + buffs). Against <i>players</i> only, Stronghold or Cover can push it to <b>135</b>.</li>
+    <li><b>Squad Leader group defense, Rally and food <code>dodge_attack</code> are added after the cap.</b> Along with posture, they're the only way past it.</li>
+    <li><b>Gear is capped at +25 per mod</b>, counting all your wearables together. <b>Buffs have no cap</b>; the cap setting points at the wrong type ID.</li>
+    <li><b>Stun (−50) and intimidate (−20) hit before the cap</b>, so 50+ points of overcap soak a stun completely. <b>Blind (−60) hits after the cap</b> and always hurts.</li>
+    <li><b>State defense (KD, dizzy, stun…) has no cap.</b> To be fully immune you need <code>(mod ÷ 1.5 + level − 5) × FRS</code> to reach the attack's state chance + 1.</li>
+    <li><b>The Jedi state check is hard-capped at 90.</b> A 100-chance stun, dizzy or blind always keeps about 11% unless your regular state mod covers it.</li>
+    <li><b>A saber gives no dodge, block or counter.</b> You get saber block instead, which works vs <i>ranged only</i> and only with no armor or PSG. It caps at 85 in PvE and 80 in PvP.</li>
+  </ul></div>
+</section>
+
+<section class="card" id="primary">
+  <h2><span class="n">1</span>Primary defense: does the attack hit?</h2>
+  <p>The <b>attacker's weapon</b> decides whether your melee or ranged defense counts. A Jedi firing force powers with a saber equipped is attacking your <i>melee</i> defense.</p>
+<pre class="flow">d  = your level                <span class="c">(players 1–25; set by the weapon you have equipped)</span>
+   + melee_defense / ranged_defense   <span class="c">(skills + gear (max +25) + buffs)</span>
+   + penalties                  <span class="c">stun −50 · intimidate −20 · berserk −60</span>
+   − Cloak of Pain              <span class="c">(Jedi, for 8 s after casting force powers)</span>
+d  = min(d, <span class="cap">125</span>)                <span class="c">← hard cap</span>
+d += private_defense            <span class="c">vs PLAYER attackers only: Stronghold militia +90, Cover +10</span>
+d  = min(d, <span class="cap">135</span>)                <span class="c">← Infinity cap</span>
+<span class="post">d += SL group defense + Rally (+30)       ← no cap
+d += food dodge_attack                    ← no cap</span>
+d −= 60 if you're blinded               <span class="c">← after the cap: always hurts</span>
+total = d + posture                     <span class="c">(table below)</span></pre>
+  <ul>
+    <li><b>NPC defense</b> = its level, capped at 125. NPCs have no defense mods. Stunning a level-300 boss does nothing (250 still caps at 125), but blind drops it to 65.</li>
+    <li><b>Cloak of Pain</b> (Jedi): when you cast a force power you get a 7 + 2×Powers-boxes debuff (45 at Master Powers) for 8 s. With Force Armor up, 45 becomes 25%. It lowers your defense by that % of your pre-cap defense.</li>
+    <li><b>Your level</b> follows your <i>equipped</i> weapon. A Jedi with no saber out is level 1, which costs 24 defense.</li>
+  </ul>
+  <p class="src">CombatManager.cpp 2946–3002 (getDefenderDefenseModifier)</p>
+</section>
+
+<section class="card" id="curve">
+  <h2><span class="n">2</span>The hit curve: defense has diminishing returns</h2>
+  <div class="two">
+    <div>
+      <p>Δ = attacker accuracy − your total defense. NPC accuracy = its <code>chanceHit</code> × 100 (e.g. 1.56 → 156), and level doesn't count.</p>
+      <div class="tw"><table>
+        <tr><th>Δ</th><th>Hit chance T</th><th>1 defense point is worth</th></tr>
+        <tr><td>≥ +50</td><td>100%</td><td>nothing until Δ < 50</td></tr>
+        <tr><td>−50 … +50</td><td>75 + Δ/2</td><td>−0.5% hit</td></tr>
+        <tr><td>−150 … −50</td><td>50 + (Δ+50)/4</td><td>−0.25%</td></tr>
+        <tr><td>−300 … −150</td><td>25 + (Δ+150)/6</td><td>−0.17%</td></tr>
+        <tr><td>&lt; −300</td><td>0</td><td>still hits 1 in 101</td></tr>
+      </table></div>
+    </div>
+    <div>
+      <h3>What that means</h3>
+      <ul>
+        <li>The roll is 0–100, and a hit is roll ≤ T. So <b>T = 0 still hits about 1%</b>, and T = 100 always hits.</li>
+        <li>Against a 156-accuracy mob, even capped defense (125) is Δ = +31, about a <b>91% hit chance</b>. Primary defense alone doesn't save you from high-accuracy mobs. Secondary defense, saber block and state defense do the rest.</li>
+        <li>Defense matters most against low-accuracy attackers and players, where Δ sits in the −50…+50 band.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src">CombatManager.cpp 3303–3326 (hitChanceEquation), CombatManager.h 77–82</p>
+</section>
+
+<section class="card" id="posture">
+  <h2><span class="n">3</span>Posture: added on top of everything, no cap</h2>
+  <div class="two">
+    <div class="tw"><table>
+      <tr><th>Your posture</th><th class="num">vs melee / saber / force</th><th class="num">vs ranged</th></tr>
+      <tr><td>Standing</td><td class="num">0</td><td class="num b">−10</td></tr>
+      <tr><td>Walking</td><td class="num">+10</td><td class="num">+25</td></tr>
+      <tr><td>Running</td><td class="num g">+25</td><td class="num g">+45</td></tr>
+      <tr><td>Kneeling</td><td class="num">−20</td><td class="num">0</td></tr>
+      <tr><td>Prone</td><td class="num b">−80</td><td class="num">+25</td></tr>
+      <tr><td>Knocked down</td><td class="num">−15</td><td class="num">−15</td></tr>
+    </table></div>
+    <div>
+      <ul>
+        <li>Posture counts <b>twice</b>: once in the hit roll and again in the dodge/block/counter roll. Running vs blasters gives +45 on both.</li>
+        <li>Prone is great vs blasters (+25) and terrible vs melee (−80).</li>
+        <li>Attacker movement lowers <i>their</i> accuracy. Ranged attackers lose 40 walking and 60 running, scaled by weapon (rifle ×1.2, carbine ×1.15, pistol ×1.1). Melee attackers <i>gain</i> +10 walking and +25 running.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src">CombatManager.cpp 2732–2817, CreaturePosture.h 156–226</p>
+</section>
+
+<section class="card" id="secondary">
+  <h2><span class="n">4</span>Dodge / block / counter (secondary defense)</h2>
+  <p>This roll only happens after an attack has already hit. Weapon attacks only; force powers skip it.</p>
+<pre class="flow">e = your level + your OWN weapon's mod   <span class="c">(dodge · block · counterattack · unarmed_passive_defense)</span>
+e = min(e, <span class="cap">125</span>)                       <span class="c">← cap</span>
+<span class="post">evade = e + Center of Being + posture   ← added after the cap</span>
+evaded if  accuracy + d500  ≤  evade + d200</pre>
+  <div class="tw"><table>
+    <tr><th>Your weapon</th><th>Result</th><th>Mod read</th></tr>
+    <tr><td>1h melee, pistol</td><td>Dodge</td><td><code>dodge</code></td></tr>
+    <tr><td>2h melee, carbine</td><td>Counter</td><td><code>counterattack</code></td></tr>
+    <tr><td>Polearm, rifle</td><td>Block</td><td><code>block</code></td></tr>
+    <tr><td>Unarmed, heavy, thrown, none</td><td>Random of the three</td><td><code>unarmed_passive_defense</code> (unarmed)</td></tr>
+    <tr><td>Any lightsaber</td><td colspan="2"><b>None.</b> Saber block replaces this whole roll (next section).</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Block avoids 100% of the damage on Infinity</b> (stock was 50%). Dodge and counter also do zero damage, and none of them let states or DoTs land.</li>
+    <li>When you're intimidated, players keep 55% of their secondary defense and NPCs keep none. Berserk sets it to 0.</li>
+    <li>The primary defense mod comes from the <i>attacker's</i> weapon. The secondary mod comes from <i>your</i> weapon.</li>
+  </ul>
+  <p class="src">CombatManager.cpp 3004–3028, 3232–3244; CombatManager.h 286–302</p>
+</section>
+
+<section class="card" id="saber">
+  <h2><span class="n">5</span>Saber block</h2>
+<pre class="flow">sb = ceil(saber_block × FRS manipulation)       <span class="c">FRS = 1 + manip ÷ 158.4  (manip 80 → ×1.505)</span>
+sb = min(sb, <span class="cap">85</span>)                               <span class="c">← PvE cap</span>
+PvP (attacker is a player, sb &gt; 50): own table, <span class="cap">cap 80</span>, then Mark of the Hunter −10/11/12%
+blocked if roll(0–100) ≤ sb                     <span class="c">85 → 85.1%</span></pre>
+  <ul>
+    <li><b>Only vs ranged weapon attacks.</b> It doesn't work vs melee, turrets, thrown weapons or force powers.</li>
+    <li><b>Any armor piece or a PSG turns it off.</b> It also turns off Force Armor and Shield, Cloak of Pain, saber toughness and the Jedi state check.</li>
+    <li>With a saber out you have <b>no defense vs melee</b> beyond primary defense and posture.</li>
+  </ul>
+  <p class="src">CombatManager.cpp 3163–3230</p>
+</section>
+
+<section class="card" id="states">
+  <h2><span class="n">6</span>State defense: knockdown, dizzy, stun, blind, intimidate</h2>
+  <p>A state only rolls on a <b>clean hit</b>. A miss, dodge, block, counter or saber block cancels it. All checks use the same 0–100 roll.</p>
+<pre class="flow">attack  = state chance (+ boss bonus) × attacker FRS          <span class="c">NPCs: no FRS</span>
+check 1 = (state_mod ÷ 1.5 + level − 5) × your FRS             <span class="c">FRS = 1 + manip ÷ 600 · <b>no cap</b></span>
+lands if roll ≤ int(attack − check1)                           <span class="c">int() truncates toward 0</span>
+
+<span class="post">Jedi check</span> (stun, dizzy, blind only · Jedi · no armor/PSG) — same roll, must ALSO pass:
+check 2 = min(jedi_state_defense, 95 Knight / 90) ÷ 1.5 + level − 5
+          Knight: × (1 + manip ÷ 1000), then <span class="cap">hard cap 90</span></pre>
+  <div class="two">
+    <div>
+      <h3>Immunity rule</h3>
+      <ul>
+        <li>You're immune only when <b>int(attack − defense) ≤ −1</b>, i.e. <b>defense ≥ attack + 1</b>. A result of 0 still lands 1 in 101.</li>
+        <li>The Jedi check tops out at 90 (a Knight with enough jedi_state_defense and FRS; non-Knights max out at 80). At 90 it fully blocks attacks with a state chance of <b>89 or less</b>. Against a 100-chance attack it always leaves about 11%. Only your regular state mod can close that gap.</li>
+        <li><b>Knockdown and posture changes have no Jedi check.</b> After one lands you're safe from that effect for <b>30 s</b> (recovery timer). A hit during that window stands you back up.</li>
+        <li><b>Non-Jedi BH</b> holding a melee weapon with a BH TEF: vs Jedi weapon attacks, stun/dizzy/blind/intimidate defense is capped at 86.67 (≈100 mod + level 20).</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Mod needed for immunity (level 25, no FRS)</h3>
+      <div class="tw"><table>
+        <tr><th class="num">State chance</th><th>Typical sources</th><th class="num">Mod needed</th></tr>
+        <tr><td class="num">115</td><td>KD lunges (1h/2h/polearm/unarmed lunge 2), pistol melee defense, unarmed knockdown 2</td><td class="num"><b>144</b></td></tr>
+        <tr><td class="num">100</td><td>Dizzy hits (1h dizzy hit 1/2, unarmed dizzy), Flurry Shot 2, Polearm Sweep 2 (KD)</td><td class="num"><b>122</b></td></tr>
+        <tr><td class="num">85</td><td>Polearm Spin 2 / Unarmed KD 2 (dizzy part)</td><td class="num"><b>99</b></td></tr>
+        <tr><td class="num">75</td><td>Polearm Area 2 (dizzy)</td><td class="num"><b>84</b></td></tr>
+        <tr><td class="num">50</td><td>Full Auto Single 1, 2h Hit 3 (dizzy)</td><td class="num"><b>47</b></td></tr>
+      </table></div>
+      <p class="muted" style="font-size:13px">FRS lowers these. At manipulation 55 the 115 knockdown needs 130 and the 100 dizzy needs 109. Bosses with a <code>stateAccuracyBonus</code> (some have +65 or +100) need much more. Use the calculator below.</p>
+    </div>
+  </div>
+  <h3>Where state defense comes from</h3>
+  <ul>
+    <li><b>Skill boxes</b> (uncapped): e.g. Carbineer, Bounty Hunter, TKA. Species: Zabrak and Ithorian get dizzy/stun +10, Rodian blind +15, Chiss stun +10.</li>
+    <li><b>Gear and attachments</b>: max +25 per mod, all gear combined.</li>
+    <li><b>Food/drink</b> (crafted, strength varies): Ithorian Mist (dizzy), Durindfire (stun), Veronian Berry Wine (blind), Deuterium Pyro (intimidate), Corellian Brandy or Thakitillo (knockdown).</li>
+    <li><b>Jedi</b>: Force Resist States gives <code>jedi_state_defense</code> +65 on Infinity (not <code>resistance_states</code>). jedi_state_defense only counts up to 95 (Knight).</li>
+    <li><b>Debuffs</b>: Force Breach −15 to all state defenses. Scout state trap −40.</li>
+  </ul>
+  <p class="src">CombatManager.cpp 4253–4560 (applyStates); ForceResistStatesCommand.h 16</p>
+</section>
+
+<section class="card" id="sources">
+  <h2><span class="n">7</span>Caps by source: why "more gear" stops working</h2>
+  <div class="two">
+    <div class="tw"><table>
+      <tr><th>Source</th><th>Cap per mod</th></tr>
+      <tr><td>Wearables (all armor, clothing, jewelry, attachments combined)</td><td><span class="cap-badge">±25</span></td></tr>
+      <tr><td>Skill boxes</td><td class="none">none</td></tr>
+      <tr><td>Buffs (buffbot, Jedi buffs, SL, stims)</td><td class="none">none*</td></tr>
+      <tr><td>Food / drink</td><td class="none">none in code</td></tr>
+      <tr><td>Structures</td><td>±125</td></tr>
+    </table></div>
+    <div>
+      <ul>
+        <li>*The buff caps in <code>skill_mod_manager.lua</code> use type IDs 2711/2712, but the server's buff types are 0x10001/0x10002, so they never apply.</li>
+        <li>Once one mod has 25 from gear, more gear for that mod is wasted. Past that, it has to come from boxes, buffs or food.</li>
+        <li><b>The Skill Mods window doesn't show buffs or food.</b> Your real combat number can be higher than what it shows.</li>
+        <li>SL group defense and Rally both count (same mod name, both buffs).</li>
+        <li>Food stomach limits and live buffbot values aren't in the public code.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src">bin/scripts/managers/skill_mod_manager.lua 57–62; SkillModList.h 96–171; SkillModManager.h 57–58</p>
+</section>
+
+<section class="card" id="calc-hit">
+  <h2><span class="n">8</span>Hit chance calculator</h2>
+  <div class="calc">
+    <div class="fields" id="hitForm">
+      <div class="grp">Attacker</div>
+      <label for="h_acc">Attacker accuracy<small>NPC: chanceHit × 100 (e.g. 1.56 → 156)</small></label><input id="h_acc" type="number" value="156" step="1">
+      <label for="h_wpn">Attacker weapon</label><select id="h_wpn"><option value="melee">Melee / saber / force</option><option value="ranged">Ranged</option></select>
+      <label for="h_isplayer">Attacker is a player<small>enables Stronghold / Cover bonus</small></label><input id="h_isplayer" type="checkbox">
+      <div class="grp">You</div>
+      <label for="h_lvl">Your level<small>Jedi with saber out: 25; no saber: 1</small></label><input id="h_lvl" type="number" value="25" min="1" max="25">
+      <label for="h_def">Melee/ranged defense mod<small>skills + gear + buffs</small></label><input id="h_def" type="number" value="50">
+      <label for="h_post">Your posture</label><select id="h_post">
+        <option value="standing">Standing</option><option value="walking">Walking</option><option value="running">Running</option>
+        <option value="kneeling">Kneeling</option><option value="prone">Prone</option><option value="kd">Knocked down</option></select>
+      <div class="grp">Before the cap</div>
+      <label for="h_stun">Stunned (−50)</label><input id="h_stun" type="checkbox">
+      <label for="h_int">Intimidated (−20)</label><input id="h_int" type="checkbox">
+      <label for="h_ber">Berserk (−60)</label><input id="h_ber" type="checkbox">
+      <label for="h_cop">Cloak of Pain %<small>0 = not casting; Master Powers = 45</small></label><input id="h_cop" type="number" value="0" min="0" max="45">
+      <label for="h_fa">Force Armor up<small>halves Cloak of Pain (45 → 25)</small></label><input id="h_fa" type="checkbox" checked>
+      <div class="grp">After the cap</div>
+      <label for="h_pd">private_defense<small>Stronghold militia 90, Cover 10 (vs players)</small></label><input id="h_pd" type="number" value="0">
+      <label for="h_grp">SL group defense + Rally<small>Rally = +30</small></label><input id="h_grp" type="number" value="0">
+      <label for="h_food">Food dodge_attack</label><input id="h_food" type="number" value="0">
+      <label for="h_blind">Blinded (−60)</label><input id="h_blind" type="checkbox">
+    </div>
+    <div class="out" aria-live="polite">
+      <div class="lbl">Chance to be hit</div>
+      <div class="big" id="h_big">–</div>
+      <div class="lbl">Total defense</div>
+      <div id="h_tot" style="font-size:18px;font-weight:600">–</div>
+      <div class="steps" id="h_steps"></div>
+    </div>
+  </div>
+  <p class="muted" style="font-size:13px">This is the primary roll only. Dodge/block/counter or saber block can still stop a hit afterwards.</p>
+</section>
+
+<section class="card" id="calc-state">
+  <h2><span class="n">9</span>State immunity calculator</h2>
+  <div class="calc">
+    <div class="fields" id="stForm">
+      <div class="grp">Attack</div>
+      <label for="s_type">State</label><select id="s_type">
+        <option value="kd">Knockdown</option><option value="dizzy" selected>Dizzy</option><option value="stun">Stun</option>
+        <option value="blind">Blind</option><option value="intim">Intimidate</option><option value="posture">Posture down/up</option></select>
+      <label for="s_chance">State chance<small>see the table above (115, 100, 85…)</small></label><input id="s_chance" type="number" value="100">
+      <label for="s_bonus">Boss state bonus<small>stateAccuracyBonus; usually 0</small></label><input id="s_bonus" type="number" value="0">
+      <label for="s_amanip">Attacker FRS manipulation<small>NPCs: 0</small></label><input id="s_amanip" type="number" value="0" min="0">
+      <label for="s_pvpj">Jedi vs Jedi PvP (−15)<small>stun/dizzy/blind, saber/force, attack ≥ 80</small></label><input id="s_pvpj" type="checkbox">
+      <div class="grp">You</div>
+      <label for="s_lvl">Your level</label><input id="s_lvl" type="number" value="25" min="1" max="25">
+      <label for="s_mod">State defense mod<small>e.g. dizzy_defense (gear max 25 + boxes + food)</small></label><input id="s_mod" type="number" value="25">
+      <label for="s_manip">Your FRS manipulation<small>0 if not in FRS</small></label><input id="s_manip" type="number" value="0" min="0">
+      <label for="s_jedi">Jedi, no armor/PSG<small>enables the Jedi check</small></label><input id="s_jedi" type="checkbox">
+      <label for="s_knight">Jedi Knight<small>raises the cap to 95 and adds FRS</small></label><input id="s_knight" type="checkbox">
+      <label for="s_jsd">jedi_state_defense<small>incl. Resist States +65</small></label><input id="s_jsd" type="number" value="95">
+    </div>
+    <div class="out" aria-live="polite">
+      <div class="lbl">Chance it lands (per clean hit)</div>
+      <div class="big" id="s_big">–</div>
+      <div class="lbl">State mod needed for full immunity</div>
+      <div id="s_need" style="font-size:18px;font-weight:600">–</div>
+      <div class="steps" id="s_steps"></div>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="traps">
+  <h2>Gotchas that flip answers</h2>
+  <ul>
+    <li><b>Swapping weapons changes your level</b>, and with it your defense and state defense. Untrained weapon = low level.</li>
+    <li><b>Armor or a PSG on a Jedi</b> turns off saber block, the Jedi state check, Force Armor/Shield and saber toughness.</li>
+    <li><b>Cover's +10 and Stronghold's +90 only count vs players</b>. They do nothing vs NPCs.</li>
+    <li><b>Force powers</b> ignore dodge/block/counter and saber block. They use your <i>melee</i> defense when the caster holds a saber.</li>
+    <li><b>Stunning or intimidating a high-level NPC</b> doesn't lower its defense (the penalty applies before the 125 cap). Blind does.</li>
+    <li><b>The Skill Mods window</b> shows skills and gear, not buffs or food.</li>
+    <li><b>Rolls are 0–100 inclusive</b>: "0%" still lands 1 in 101, "100%" is certain.</li>
+  </ul>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>Built from the public SWG Infinity server source (Core3 fork, mid-2026 snapshot). Live server settings, private scripts, buffbot values and food strength aren't in the public code, so check in game. Rolls assume the 0–100 inclusive random range.</p>
+  <p>Unofficial fan-made guide. Not affiliated with or endorsed by SWG Infinity, SWGEmu, Lucasfilm, Disney, Daybreak or Sony Online Entertainment.</p>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var num = function (id) { var v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+  var on = function (id) { return $(id).checked; };
+  var fmt = function (x) { return (Math.round(x * 100) / 100).toString(); };
+  var frs = function (manip, div) { return manip > 0 ? 1 + manip / (480 * div) : 1; };
+  var pct = function (p) { return (p * 100).toFixed(1) + "%"; };
+  var cls = function (p) { return p <= 0.02 ? "g" : p < 0.25 ? "w" : "b"; };
+
+  var POSTURE = {
+    melee:  { standing: 0, walking: 10, running: 25, kneeling: -20, prone: -80, kd: -15 },
+    ranged: { standing: -10, walking: 25, running: 45, kneeling: 0, prone: 25, kd: -15 }
+  };
+
+  function hitT(delta) {
+    var roll = delta / 50, sign = Math.sign(roll), t = 75;
+    for (var i = 1; i <= 3; i++) {
+      if (Math.abs(roll) > i) { t += sign * 25; roll -= sign * i; }
+      else { t += (roll / i) * 25; break; }
+    }
+    return Math.max(0, Math.min(100, t));
+  }
+
+  function calcHit() {
+    var s = [];
+    var lvl = num("h_lvl"), mod = num("h_def");
+    var priv = (on("h_stun") ? -50 : 0) + (on("h_int") ? -20 : 0) + (on("h_ber") ? -60 : 0);
+    var d = lvl + mod + priv;
+    s.push("level " + lvl + " + mod " + mod + (priv ? " " + priv + " (states)" : "") + " = " + d);
+    var cop = num("h_cop");
+    if (cop > 0) {
+      if (on("h_fa")) cop = (cop === 45) ? 25 : Math.floor(cop / 2);
+      var pen = Math.trunc(cop / 100 * Math.min(125, d));
+      d -= pen;
+      s.push("Cloak of Pain " + cop + "% → −" + pen + " = " + d);
+    }
+    if (d > 125) s.push("cap 125 (wasted " + (d - 125) + ")");
+    d = Math.min(d, 125);
+    if (on("h_isplayer")) {
+      var pd = num("h_pd");
+      if (pd) { d += pd; s.push("+ private_defense " + pd + " = " + d); }
+      if (d > 135) s.push("cap 135 (wasted " + (d - 135) + ")");
+      d = Math.min(d, 135);
+    }
+    var post = num("h_grp") + num("h_food") - (on("h_blind") ? 60 : 0);
+    if (post) { d += post; s.push("post-cap (group/food/blind) " + (post > 0 ? "+" : "") + post + " = " + d); }
+    var pv = POSTURE[$("h_wpn").value][$("h_post").value];
+    var total = d + pv;
+    s.push("posture " + (pv >= 0 ? "+" : "") + pv + " → total defense " + total);
+    var acc = num("h_acc"), delta = acc - total, T = hitT(delta);
+    var p = (Math.floor(T) + 1) / 101;
+    s.push("Δ = " + acc + " − " + total + " = " + fmt(delta) + " → T = " + fmt(T));
+    s.push("P(hit) = (floor(T)+1)/101 = " + pct(p));
+    $("h_big").innerHTML = '<span class="' + (p > 0.9 ? "b" : p > 0.6 ? "w" : "g") + '">' + pct(p) + "</span>";
+    $("h_tot").textContent = total;
+    $("h_steps").textContent = s.join("\n");
+  }
+
+  function calcState() {
+    var s = [];
+    var type = $("s_type").value;
+    var lvl = num("s_lvl"), L = lvl - 5;
+    var acc = num("s_chance") + num("s_bonus");
+    var jediType = (type === "dizzy" || type === "stun" || type === "blind");
+    if (on("s_pvpj") && jediType && acc >= 80) { acc -= 15; s.push("Jedi-vs-Jedi −15"); }
+    var aF = frs(num("s_amanip"), 1.25);
+    acc = acc * aF;
+    s.push("attack = " + fmt(acc) + (aF !== 1 ? " (× attacker FRS " + aF.toFixed(4) + ")" : ""));
+    var mod = num("s_mod"), F = frs(num("s_manip"), 1.25);
+    var d1 = (mod / 1.5 + L) * F;
+    var c1 = Math.trunc(acc - d1);
+    s.push("check 1 = (" + mod + "/1.5 + " + L + ")" + (F !== 1 ? " × " + F.toFixed(4) : "") + " = " + fmt(d1) + " → int(" + fmt(acc) + " − " + fmt(d1) + ") = " + c1);
+    var thr = c1;
+    var jediOn = on("s_jedi") && jediType;
+    if (jediOn) {
+      var knight = on("s_knight");
+      var jd = Math.min(knight ? 95 : 90, num("s_jsd")) / 1.5 + L;
+      if (knight) { jd = Math.min(90, jd * frs(num("s_manip"), 2.083)); }
+      var c2 = Math.trunc(acc - jd);
+      s.push("Jedi check = " + fmt(jd) + (knight ? " (FRS, cap 90)" : "") + " → " + c2);
+      thr = Math.min(c1, c2);
+      s.push("same roll must pass both → threshold " + thr);
+    } else if (on("s_jedi") && !jediType) {
+      s.push("no Jedi check for this state");
+    }
+    var p = thr < 0 ? 0 : (Math.min(thr, 100) + 1) / 101;
+    s.push(thr < 0 ? "threshold < 0 → never lands" : "lands if roll(0–100) ≤ " + Math.min(thr, 100) + " → " + pct(p));
+    if (type === "kd" || type === "posture") s.push("after it lands: 30 s recovery, then it can land again");
+    $("s_big").innerHTML = '<span class="' + cls(p) + '">' + (p === 0 ? "Immune" : pct(p)) + "</span>";
+
+    // smallest mod with int(acc - (m/1.5 + L)*F) <= -1
+    var est = Math.max(0, Math.floor(1.5 * ((acc + 1) / F - L)) - 3), need = null;
+    for (var m = est; m < est + 20; m++) {
+      if (Math.trunc(acc - (m / 1.5 + L) * F) <= -1) { need = m; break; }
+    }
+    if (need === null) need = Math.ceil(1.5 * ((acc + 1) / F - L));
+    if (need <= 0) need = 0;
+    var gap = need - mod;
+    $("s_need").innerHTML = need + (gap > 0 ? ' <span class="muted" style="font-size:13px;font-weight:400">(' + gap + " more)</span>" : ' <span class="g" style="font-size:13px">✓ you have it</span>');
+    $("s_steps").textContent = s.join("\n");
+  }
+
+  ["hitForm", "stForm"].forEach(function (id) {
+    var f = $(id);
+    f.addEventListener("input", id === "hitForm" ? calcHit : calcState);
+    f.addEventListener("change", id === "hitForm" ? calcHit : calcState);
+  });
+  calcHit(); calcState();
+})();
+</script>
+</body>
+</html>
